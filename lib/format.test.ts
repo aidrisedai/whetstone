@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEdits, assembleBeats, assembleBeatsUpTo, beatsFormValidDoc, cleanGeneratedHtml } from "./format";
+import { applyEdits, assembleBeats, assembleBeatsUpTo, beatsFormValidDoc, cleanGeneratedHtml, fitWithin } from "./format";
 import type { CodeBeat } from "./types";
 
 function beat(code: string, overrides: Partial<CodeBeat> = {}): CodeBeat {
@@ -81,5 +81,16 @@ describe("applyEdits", () => {
     ]);
     expect(result.applied).toBe(0);
     expect(result.code).toBe("hello");
+  });
+});
+
+describe("fitWithin", () => {
+  it("scales a phone photo down, keeping its aspect ratio", () => {
+    expect(fitWithin(4032, 3024, 1568)).toEqual({ width: 1568, height: 1176 });
+  });
+
+  it("never enlarges, and never collapses an edge to zero", () => {
+    expect(fitWithin(300, 200, 1568)).toEqual({ width: 300, height: 200 });
+    expect(fitWithin(10000, 1, 1568)).toEqual({ width: 1568, height: 1 });
   });
 });

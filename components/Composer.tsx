@@ -25,6 +25,7 @@ export function Composer({
 }: ComposerProps) {
   const [input, setInput] = useState(initialValue);
   const [images, setImages] = useState<ImageAttachment[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -48,7 +49,11 @@ export function Composer({
 
   async function addFiles(files: FileList | File[]) {
     const accepted = Array.from(files).filter((f) => f.type.startsWith("image/"));
-    const next = await Promise.all(accepted.map(fileToAttachment));
+    const results = await Promise.allSettled(accepted.map(fileToAttachment));
+    const next = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    setImageError(
+      next.length < accepted.length ? "Couldn't open that image. Try a JPG or PNG, or a screenshot of it." : null,
+    );
     if (next.length) setImages((prev) => [...prev, ...next].slice(0, 4));
   }
 
@@ -59,6 +64,7 @@ export function Composer({
     onSend(content, images);
     setInput("");
     setImages([]);
+    setImageError(null);
     reset();
   }
 
@@ -183,6 +189,12 @@ export function Composer({
           </button>
         </div>
       </div>
+
+      {imageError && (
+        <div role="alert" className="mt-1.5 px-2 text-xs font-medium text-warn">
+          {imageError}
+        </div>
+      )}
 
       {listening && (
         <div className="mt-1.5 px-2 text-xs font-medium text-ember">listening… speak now</div>

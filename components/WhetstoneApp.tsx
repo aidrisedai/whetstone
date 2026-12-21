@@ -42,6 +42,9 @@ export function WhetstoneApp({
   const criteriaRef = useRef<CriterionSpec[] | null>(null);
   const exportedRef = useRef(false);
   const voiceRef = useRef(false);
+  // Bumped on every reset. Work started under an older number belongs to a
+  // discarded idea, so its late results must never touch the current one.
+  const sessionRef = useRef(0);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -57,6 +60,7 @@ export function WhetstoneApp({
 
   const runAdvisor = useCallback(
     async (history: ChatMessage[], closing: boolean, msgId: string) => {
+      const session = sessionRef.current;
       let acc = "";
       try {
         await streamAdvisor(history, closing, (chunk) => {
@@ -64,20 +68,24 @@ export function WhetstoneApp({
           updateMsg(msgId, acc);
         });
       } catch (err) {
+        if (session !== sessionRef.current) return;
         acc = acc || "⚠️ The advisor stumbled mid-thought. Try sending that again.";
         updateMsg(msgId, acc);
         setError(err instanceof Error ? err.message : "Advisor failed");
       } finally {
-        setAdvisorTyping(false);
+        if (session === sessionRef.current) setAdvisorTyping(false);
       }
+      if (session !== sessionRef.current) return;
       if (voiceRef.current && acc && !acc.startsWith("⚠️")) speak(acc);
     },
     [speak, updateMsg],
   );
 
   const runScore = useCallback(async (history: ChatMessage[]): Promise<Assessment | null> => {
+    const session = sessionRef.current;
     try {
       const a = await fetchScore(history, criteriaRef.current);
+      if (session !== sessionRef.current) return null;
       setAssessment(a);
       if (!criteriaRef.current && a.dynamicCriteria.length > 0) {
         criteriaRef.current = a.dynamicCriteria.map((d) => ({
@@ -88,33 +96,44 @@ export function WhetstoneApp({
       }
       return a;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Scoring failed");
+      if (session === sessionRef.current) {
+        setError(err instanceof Error ? err.message : "Scoring failed");
+      }
       return null;
     } finally {
-      setScoring(false);
+      if (session === sessionRef.current) setScoring(false);
     }
   }, []);
 
   const triggerExport = useCallback(
     async (history: ChatMessage[], result: Assessment) => {
+      const session = sessionRef.current;
       exportedRef.current = true;
       setExported(true);
       setLessonLoading(true);
 
-      void requestExport(result.refinedPrompt).then(setExportResult).catch(() => {});
+      void requestExport(result.refinedPrompt)
+        .then((r) => {
+          if (session === sessionRef.current) setExportResult(r);
+        })
+        .catch(() => {});
       void copyToClipboard(result.refinedPrompt).catch(() => {});
 
       const closeMsg: ChatMessage = { id: uid("a"), role: "advisor", content: "" };
       setMessages((prev) => [...prev, closeMsg]);
       setAdvisorTyping(true);
       await runAdvisor(history, true, closeMsg.id);
+      if (session !== sessionRef.current) return;
 
       try {
-        setLesson(await fetchLesson(history));
+        const next = await fetchLesson(history);
+        if (session === sessionRef.current) setLesson(next);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Lesson failed");
+        if (session === sessionRef.current) {
+          setError(err instanceof Error ? err.message : "Lesson failed");
+        }
       } finally {
-        setLessonLoading(false);
+        if (session === sessionRef.current) setLessonLoading(false);
       }
     },
     [runAdvisor],
@@ -124,6 +143,7 @@ export function WhetstoneApp({
     async (content: string, images: ImageAttachment[]) => {
       if (busy) return;
       setError(null);
+      const session = sessionRef.current;
 
       const userMsg: ChatMessage = {
         id: uid("u"),
@@ -143,16 +163,18 @@ export function WhetstoneApp({
         runAdvisor(nextHistory, false, advisorMsg.id),
         runScore(nextHistory),
       ]);
+      if (session !== sessionRef.current) return;
 
       if (result && result.ready && !exportedRef.current) {
         await triggerExport(nextHistory, result);
       }
-      setBusy(false);
+      if (session === sessionRef.current) setBusy(false);
     },
     [busy, runAdvisor, runScore, triggerExport],
   );
 
   const reset = useCallback(() => {
+    sessionRef.current += 1;
     cancelSpeech();
     setMode("sharpen");
     setMessages([]);
@@ -162,6 +184,8 @@ export function WhetstoneApp({
     setExportResult(null);
     setExported(false);
     setError(null);
+    setAdvisorTyping(false);
+    setScoring(false);
     setBusy(false);
     criteriaRef.current = null;
     exportedRef.current = false;
@@ -229,6 +253,7 @@ export function WhetstoneApp({
             messages={messages}
             builderName={builderName}
             onBack={() => setMode("sharpen")}
+            onNewIdea={reset}
           />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">

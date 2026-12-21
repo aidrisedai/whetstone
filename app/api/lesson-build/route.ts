@@ -9,7 +9,8 @@ import {
   getErrorMessage,
   jsonError,
   readJsonBody,
-  safeParseJson,
+  parseStructured,
+  STRUCTURED_MAX_TOKENS,
 } from "@/lib/serverUtils";
 import type { BuildLesson, CodeBeat } from "@/lib/types";
 
@@ -39,7 +40,7 @@ export async function POST(req: Request): Promise<Response> {
     const tune = reasoning(MODELS.builder, "low");
     const resp = await getClient().messages.create({
       model: MODELS.builder,
-      max_tokens: 16000,
+      max_tokens: STRUCTURED_MAX_TOKENS,
       system: [{ type: "text", text: LESSON_BUILD_SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [
         {
@@ -64,9 +65,7 @@ export async function POST(req: Request): Promise<Response> {
       },
     });
 
-    const textBlock = resp.content.find((b) => b.type === "text");
-    const text = textBlock && textBlock.type === "text" ? textBlock.text : "";
-    const parsed = safeParseJson<Omit<BuildLesson, "partTitle">>(text);
+    const parsed = parseStructured<Omit<BuildLesson, "partTitle">>(resp);
     const beats: CodeBeat[] = Array.isArray(parsed.beats) ? parsed.beats : [];
     const lesson: BuildLesson = {
       partTitle: part.title,
