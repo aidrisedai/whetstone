@@ -253,6 +253,7 @@ export function WhetstoneApp({
             messages={messages}
             builderName={builderName}
             onBack={() => setMode("sharpen")}
+            onNewIdea={reset}
           />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
