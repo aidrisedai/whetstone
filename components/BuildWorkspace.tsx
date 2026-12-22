@@ -54,7 +54,12 @@ interface BuildWorkspaceProps {
   projectType: string;
   messages: ChatMessage[];
   builderName: string;
+  /** Return to the sharpening view of the same idea. */
   onBack: () => void;
+  /** Discard this idea and start over at the intake screen. */
+  onNewIdea: () => void;
+  /** The student now has a working app that leaving would discard. */
+  onAppBuilt: () => void;
 }
 
 type Stage = "profile" | "planning" | "walkthrough" | "board" | "lesson" | "checkpoint" | "done";
@@ -142,7 +147,7 @@ function PlanMap({ plan, partIndex }: { plan: BuildPlan; partIndex: number }) {
 
 /* ----------------------------- main ----------------------------- */
 
-export function BuildWorkspace({ refinedPrompt, projectType, messages, builderName, onBack }: BuildWorkspaceProps) {
+export function BuildWorkspace({ refinedPrompt, projectType, messages, builderName, onBack, onNewIdea, onAppBuilt }: BuildWorkspaceProps) {
   const [stage, setStage] = useState<Stage>("planning");
   const [profile, setProfile] = useState<BuilderProfile>(defaultProfile());
   const [plan, setPlan] = useState<BuildPlan | null>(null);
@@ -268,7 +273,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
   }, [plan, partIndex, profile.name, profile.favoriteGame]);
 
   const startLesson = useCallback(async () => {
-    if (!plan) return;
+    if (!plan || loadingLesson) return;
     const part = plan.parts[partIndex];
     setLoadingLesson(true);
     setError(null);
@@ -292,7 +297,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
     } finally {
       setLoadingLesson(false);
     }
-  }, [plan, partIndex, projectType, profile.favoriteGame, profile.name]);
+  }, [plan, partIndex, projectType, profile.favoriteGame, profile.name, loadingLesson]);
 
   // Lesson finished → commit code, award build XP, then go to the checkpoint quiz.
   const completeLesson = useCallback(
@@ -300,6 +305,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
       if (!plan) return;
       const part = plan.parts[partIndex];
       setCode(finalCode);
+      onAppBuilt();
       setActiveLesson(null);
 
       setCelebrate(true);
@@ -331,7 +337,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
         setQuizLoading(false);
       }
     },
-    [plan, partIndex, refinedPrompt, profile.name, profile.conceptsLearned, profile.partsBuilt, awardXp],
+    [plan, partIndex, refinedPrompt, profile.name, profile.conceptsLearned, profile.partsBuilt, awardXp, onAppBuilt],
   );
 
   // After the quiz → award bonus XP, then advance to next part or finish.
@@ -601,6 +607,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
             totalParts={plan.parts.length}
             voiceOn={voiceOn}
             onToggleVoice={() => setVoiceOn((v) => !v)}
+            loadingCode={loadingLesson}
             onReadyToCode={() => void startLesson()}
           />
           {loadingLesson && (
@@ -759,7 +766,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
                 )}
                 <button
                   type="button"
-                  onClick={onBack}
+                  onClick={onNewIdea}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-muted transition-colors hover:border-ember/40 hover:text-ink"
                 >
                   Build something new

@@ -31,22 +31,46 @@ export function beatsFormValidDoc(beats: CodeBeat[]): boolean {
   );
 }
 
-/** Read an uploaded image file into a base64 attachment (prefix stripped). */
-export function fileToAttachment(file: File): Promise<ImageAttachment> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result);
-      const comma = result.indexOf(",");
-      resolve({
-        mediaType: file.type || "image/png",
-        data: comma >= 0 ? result.slice(comma + 1) : result,
-        name: file.name,
-      });
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("Could not read file"));
-    reader.readAsDataURL(file);
-  });
+/** Longest edge we send. Sketches and screenshots stay readable at this size. */
+export const MAX_IMAGE_EDGE = 1568;
+
+/** Scale dimensions down (never up) so the longest edge fits `max`. */
+export function fitWithin(width: number, height: number, max = MAX_IMAGE_EDGE): { width: number; height: number } {
+  const scale = Math.min(1, max / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+/**
+ * Turn an uploaded image into a small JPEG attachment. The whole history,
+ * images included, is resent every turn, so a raw phone photo or a format
+ * Claude rejects (SVG, BMP, HEIC…) would fail this turn and every later one.
+ * Rejects if the browser can't decode the file.
+ */
+export async function fileToAttachment(file: File): Promise<ImageAttachment> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    // An SVG without intrinsic dimensions reports 0×0.
+    const { width, height } = fitWithin(img.naturalWidth || 1024, img.naturalHeight || 1024);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    // JPEG has no alpha; without this, transparent areas turn black.
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    return { mediaType: "image/jpeg", data: dataUrl.slice(dataUrl.indexOf(",") + 1), name: file.name };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {

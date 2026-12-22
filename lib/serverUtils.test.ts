@@ -8,6 +8,7 @@ import {
   asText,
   asTrimmed,
   readJsonBody,
+  parseStructured,
   safeParseJson,
 } from "./serverUtils";
 
@@ -124,6 +125,7 @@ describe("asChatHistory", () => {
           { mediaType: "image/png" },
           "nope",
           { mediaType: 5, data: "abc" },
+          { mediaType: "image/svg+xml", data: "abc" },
         ],
       },
     ]);
@@ -176,5 +178,26 @@ describe("safeParseJson", () => {
     expect(safeParseJson('{"a":1}')).toEqual({ a: 1 });
     expect(safeParseJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(safeParseJson('here you go: {"a":1} — done')).toEqual({ a: 1 });
+  });
+});
+
+describe("parseStructured", () => {
+  const resp = (text: string | null, stop_reason: string) =>
+    ({ content: text === null ? [] : [{ type: "text", text }], stop_reason }) as unknown as Parameters<
+      typeof parseStructured
+    >[0];
+
+  it("returns the parsed object when the model finished", () => {
+    expect(parseStructured(resp('{"a":1}', "end_turn"))).toEqual({ a: 1 });
+  });
+
+  it("reports truncation and refusal instead of a JSON syntax error", () => {
+    expect(() => parseStructured(resp('{"a":', "max_tokens"))).toThrow(/cut off/);
+    expect(() => parseStructured(resp(null, "refusal"))).toThrow(/different way/);
+  });
+
+  it("never surfaces a raw parser error or a schema-failed answer", () => {
+    expect(() => parseStructured(resp(null, "end_turn"))).toThrow(/garbled/);
+    expect(() => parseStructured(resp('{"a":1}', "schema_enforcement_failed"))).toThrow(/garbled/);
   });
 });

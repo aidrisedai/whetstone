@@ -30,6 +30,36 @@ export function safeParseJson<T>(text: string): T {
   return JSON.parse(slice) as T;
 }
 
+/**
+ * Output cap for the structured-output routes. Adaptive thinking spends from
+ * the same budget as the answer, so a cap sized to the JSON alone can cut it
+ * off mid-object. Only tokens actually generated are billed.
+ */
+export const STRUCTURED_MAX_TOKENS = 16000;
+
+/**
+ * Read the JSON out of a structured-output response. The schema only holds when
+ * the model finished normally: a truncated or refused response arrives as HTTP
+ * 200 with partial or missing JSON, so check why it stopped before parsing.
+ */
+export function parseStructured<T>(resp: Pick<Anthropic.Message, "content" | "stop_reason">): T {
+  // Widened to string: newer models return stop reasons this SDK doesn't type yet.
+  const stop: string | null = resp.stop_reason;
+  if (stop === "refusal") {
+    throw new Error("The advisor can't help with that one. Try describing it a different way.");
+  }
+  if (stop === "max_tokens") {
+    throw new Error("That answer ran too long and got cut off. Please try again.");
+  }
+  const block = resp.content.find((b) => b.type === "text");
+  try {
+    if (stop === "schema_enforcement_failed") throw new Error(stop);
+    return safeParseJson<T>(block?.type === "text" ? block.text : "");
+  } catch {
+    throw new Error("The advisor's answer came back garbled. Please try again.");
+  }
+}
+
 export function jsonError(message: string, status = 400): Response {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -77,12 +107,16 @@ export function asStringArray(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === "string");
 }
 
+/** The only image formats Claude accepts; any other makes the whole request a 400. */
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+
 function asImages(value: unknown): ImageAttachment[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const images = value.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
     const img = raw as Record<string, unknown>;
     if (typeof img.mediaType !== "string" || typeof img.data !== "string") return [];
+    if (!IMAGE_TYPES.has(img.mediaType)) return [];
     const out: ImageAttachment = { mediaType: img.mediaType, data: img.data };
     if (typeof img.name === "string") out.name = img.name;
     return [out];
