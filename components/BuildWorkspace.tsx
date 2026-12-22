@@ -58,6 +58,8 @@ interface BuildWorkspaceProps {
   onBack: () => void;
   /** Discard this idea and start over at the intake screen. */
   onNewIdea: () => void;
+  /** The student now has a working app that leaving would discard. */
+  onAppBuilt: () => void;
 }
 
 type Stage = "profile" | "planning" | "walkthrough" | "board" | "lesson" | "checkpoint" | "done";
@@ -145,7 +147,7 @@ function PlanMap({ plan, partIndex }: { plan: BuildPlan; partIndex: number }) {
 
 /* ----------------------------- main ----------------------------- */
 
-export function BuildWorkspace({ refinedPrompt, projectType, messages, builderName, onBack, onNewIdea }: BuildWorkspaceProps) {
+export function BuildWorkspace({ refinedPrompt, projectType, messages, builderName, onBack, onNewIdea, onAppBuilt }: BuildWorkspaceProps) {
   const [stage, setStage] = useState<Stage>("planning");
   const [profile, setProfile] = useState<BuilderProfile>(defaultProfile());
   const [plan, setPlan] = useState<BuildPlan | null>(null);
@@ -303,6 +305,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
       if (!plan) return;
       const part = plan.parts[partIndex];
       setCode(finalCode);
+      onAppBuilt();
       setActiveLesson(null);
 
       setCelebrate(true);
@@ -334,7 +337,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
         setQuizLoading(false);
       }
     },
-    [plan, partIndex, refinedPrompt, profile.name, profile.conceptsLearned, profile.partsBuilt, awardXp],
+    [plan, partIndex, refinedPrompt, profile.name, profile.conceptsLearned, profile.partsBuilt, awardXp, onAppBuilt],
   );
 
   // After the quiz → award bonus XP, then advance to next part or finish.

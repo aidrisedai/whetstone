@@ -35,6 +35,9 @@ export function WhetstoneApp({
   const [voiceOut, setVoiceOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"sharpen" | "build">("sharpen");
+  // True once the build workspace holds a working app. It lives only in that
+  // component, so unmounting it (or reloading) would silently throw it away.
+  const [hasApp, setHasApp] = useState(false);
 
   const { supported: ttsSupported, speak, cancel: cancelSpeech } = useSpeechSynthesis();
 
@@ -177,6 +180,7 @@ export function WhetstoneApp({
     sessionRef.current += 1;
     cancelSpeech();
     setMode("sharpen");
+    setHasApp(false);
     setMessages([]);
     setAssessment(null);
     setLesson(null);
@@ -191,13 +195,36 @@ export function WhetstoneApp({
     exportedRef.current = false;
   }, [cancelSpeech]);
 
+  useEffect(() => {
+    if (!hasApp) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasApp]);
+
+  const confirmLeavingApp = () =>
+    !hasApp ||
+    window.confirm("Leave your app? It will be gone unless you saved it. Tap Cancel to stay, then use Save to keep a copy.");
+
+  const startOver = () => {
+    if (confirmLeavingApp()) reset();
+  };
+
+  const backToSharpen = () => {
+    if (!confirmLeavingApp()) return;
+    setHasApp(false);
+    setMode("sharpen");
+  };
+
+  const markAppBuilt = useCallback(() => setHasApp(true), []);
+
   const started = messages.length > 0;
 
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line/70 bg-base/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <button type="button" onClick={reset} className="flex items-center gap-2.5 text-left">
+          <button type="button" onClick={startOver} className="flex items-center gap-2.5 text-left">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-ember-soft to-ember-deep text-base shadow-glow">
               <SparkIcon className="h-5 w-5" />
             </span>
@@ -233,7 +260,7 @@ export function WhetstoneApp({
             {started && (
               <button
                 type="button"
-                onClick={reset}
+                onClick={startOver}
                 className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:border-ember/40 hover:text-ink"
               >
                 New idea
@@ -252,8 +279,9 @@ export function WhetstoneApp({
             projectType={assessment.projectType}
             messages={messages}
             builderName={builderName}
-            onBack={() => setMode("sharpen")}
-            onNewIdea={reset}
+            onBack={backToSharpen}
+            onNewIdea={startOver}
+            onAppBuilt={markAppBuilt}
           />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
