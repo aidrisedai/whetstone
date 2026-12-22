@@ -271,7 +271,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
   }, [plan, partIndex, profile.name, profile.favoriteGame]);
 
   const startLesson = useCallback(async () => {
-    if (!plan) return;
+    if (!plan || loadingLesson) return;
     const part = plan.parts[partIndex];
     setLoadingLesson(true);
     setError(null);
@@ -295,7 +295,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
     } finally {
       setLoadingLesson(false);
     }
-  }, [plan, partIndex, projectType, profile.favoriteGame, profile.name]);
+  }, [plan, partIndex, projectType, profile.favoriteGame, profile.name, loadingLesson]);
 
   // Lesson finished → commit code, award build XP, then go to the checkpoint quiz.
   const completeLesson = useCallback(
@@ -604,6 +604,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
             totalParts={plan.parts.length}
             voiceOn={voiceOn}
             onToggleVoice={() => setVoiceOn((v) => !v)}
+            loadingCode={loadingLesson}
             onReadyToCode={() => void startLesson()}
           />
           {loadingLesson && (

@@ -1,6 +1,7 @@
 import { getClient, isDemoMode, MODELS, reasoning } from "@/lib/anthropic";
 import { LESSON_BUILD_SCHEMA, LESSON_BUILD_SYSTEM, lessonBuildUserMessage } from "@/lib/prompts";
 import { demoBuildLesson } from "@/lib/demo";
+import { beatsFormValidDoc } from "@/lib/format";
 import {
   asNumber,
   asPart,
@@ -67,6 +68,11 @@ export async function POST(req: Request): Promise<Response> {
 
     const parsed = parseStructured<Omit<BuildLesson, "partTitle">>(resp);
     const beats: CodeBeat[] = Array.isArray(parsed.beats) ? parsed.beats : [];
+    // The beats become the student's whole app, so a partial file must never
+    // replace the working one from the previous part.
+    if (!beatsFormValidDoc(beats)) {
+      return jsonError("That code came back incomplete, so your app wasn't changed. Please try again.", 502);
+    }
     const lesson: BuildLesson = {
       partTitle: part.title,
       intro: parsed.intro,

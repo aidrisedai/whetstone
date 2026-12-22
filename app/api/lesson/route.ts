@@ -1,5 +1,5 @@
 import { getClient, isDemoMode, MODELS, reasoning } from "@/lib/anthropic";
-import { toAnthropicMessages } from "@/lib/messages";
+import { endOnUserTurn, toAnthropicMessages } from "@/lib/messages";
 import { LESSON_SCHEMA, LESSON_SYSTEM } from "@/lib/prompts";
 import { demoLesson } from "@/lib/demo";
 import { asChatHistory, getErrorMessage, jsonError, readJsonBody, parseStructured, STRUCTURED_MAX_TOKENS } from "@/lib/serverUtils";
@@ -28,7 +28,10 @@ export async function POST(req: Request): Promise<Response> {
       model: MODELS.lesson,
       max_tokens: STRUCTURED_MAX_TOKENS,
       system: [{ type: "text", text: LESSON_SYSTEM, cache_control: { type: "ephemeral" } }],
-      messages: toAnthropicMessages(history),
+      messages: endOnUserTurn(
+        toAnthropicMessages(history),
+        "The session is over. Give me the one lesson to take with me.",
+      ),
       ...(tune.thinking ? { thinking: tune.thinking } : {}),
       output_config: { format: { type: "json_schema", schema: LESSON_SCHEMA }, ...(tune.output_config ?? {}) },
     });
