@@ -6,6 +6,7 @@ import { assembleBeats, assembleBeatsUpTo } from "@/lib/format";
 import { askDuringCode } from "@/lib/clientApi";
 import { useTeacherVoice } from "@/hooks/useTeacherVoice";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
+import { AppPreview } from "./AppPreview";
 import { Caption } from "./Caption";
 import { ArrowIcon, CheckIcon, KeyboardIcon, MicIcon, PauseIcon, PlayIcon, SendIcon, SparkIcon } from "./icons";
 
@@ -280,7 +281,7 @@ export function CodeLesson({
               </div>
             </div>
             {codeSoFar ? (
-              <iframe title="App preview" sandbox="allow-scripts" srcDoc={codeSoFar} className="w-full flex-1 bg-white" />
+              <AppPreview title="App preview" code={codeSoFar} className="w-full flex-1 bg-white" />
             ) : (
               <div className="grid flex-1 place-items-center text-sm text-muted">Your app runs here as we write it.</div>
             )}

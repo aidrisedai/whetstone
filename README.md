@@ -125,8 +125,8 @@ tuned for a 10–11‑year‑old who'd rather be gaming:
   the prompt in an external builder. Finish with the single transferable lesson.
 
 The build target is deliberately a single self‑contained file (inline CSS +
-vanilla JS, **no external dependencies**): instant, safe (the iframe runs with
-`allow-scripts` only), portable, and genuinely *yours*.
+vanilla JS, **no external dependencies**): instant, safe (the iframe is sandboxed
+with no access to Whetstone's own origin), portable, and genuinely *yours*.
 
 ---
 

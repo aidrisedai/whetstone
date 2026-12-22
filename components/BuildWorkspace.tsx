@@ -30,6 +30,7 @@ import {
   xpPerPart,
   XP_PER_CORRECT,
 } from "@/lib/profile";
+import { AppPreview } from "./AppPreview";
 import { CheckpointQuiz } from "./CheckpointQuiz";
 import { CodeLesson } from "./CodeLesson";
 import { CodeViewer } from "./CodeViewer";
@@ -232,7 +233,8 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
     setProfile(p);
     setNameField(p.name);
     setGameField(p.favoriteGame);
-    requestExport(refinedPrompt)
+    // Only the link: crossing the bar already handed the prompt to the webhook.
+    requestExport(refinedPrompt, { linkOnly: true })
       .then((r) => setBuilderUrl(r.builderUrl))
       .catch(() => {});
     if (p.name) void makePlan(p);
@@ -646,10 +648,9 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
                 <span className="font-mono text-[11px] uppercase tracking-widest text-muted">your app so far</span>
                 <span className="font-mono text-[11px] text-good">▶ live</span>
               </div>
-              <iframe
+              <AppPreview
                 title="App so far"
-                sandbox="allow-scripts"
-                srcDoc={code}
+                code={code}
                 className="h-[52vh] w-full rounded-xl border border-line bg-white"
               />
             </div>
@@ -703,7 +704,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
                   {"</>"} see the code
                 </button>
               </div>
-              <iframe title="Final app" sandbox="allow-scripts" srcDoc={code} className="h-[58vh] w-full bg-white" />
+              <AppPreview title="Final app" code={code} className="h-[58vh] w-full bg-white" />
             </div>
 
             <div className="flex flex-col gap-4">
