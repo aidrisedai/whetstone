@@ -34,6 +34,12 @@ function lastUserText(history: ChatMessage[]): string {
   return "";
 }
 
+/** The student's opening pitch — the idea itself, before any follow-up answers. */
+function firstUserText(history: ChatMessage[]): string {
+  const first = history.find((m) => m.role === "user" && m.content?.trim());
+  return first?.content || "";
+}
+
 function salientWord(text: string): string {
   const words = text.toLowerCase().match(/[a-z]{4,}/g) || [];
   const candidates = words.filter((w) => !STOPWORDS.has(w));
@@ -162,7 +168,7 @@ export function demoAssessment(
 
   const profile = detectProfile(history);
   const criteria = priorCriteria ?? profile.criteria;
-  const idea = lastUserText(history)
+  const idea = firstUserText(history)
     .replace(/\s+/g, " ")
     .replace(/^build\s+/i, "")
     .replace(/\.+$/, "")

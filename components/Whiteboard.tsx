@@ -16,6 +16,8 @@ interface WhiteboardProps {
   totalParts: number;
   voiceOn: boolean;
   onToggleVoice: () => void;
+  /** The code lesson is being written; blocks a second (paid) request. */
+  loadingCode: boolean;
   onReadyToCode: () => void;
 }
 
@@ -131,6 +133,7 @@ export function Whiteboard({
   totalParts,
   voiceOn,
   onToggleVoice,
+  loadingCode,
   onReadyToCode,
 }: WhiteboardProps) {
   const [revealed, setRevealed] = useState(0);
@@ -490,7 +493,8 @@ export function Whiteboard({
             <button
               type="button"
               onClick={onReadyToCode}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-ember-soft to-ember-deep px-5 py-2 font-display text-sm font-bold text-white shadow-glow transition-transform hover:scale-[1.03]"
+              disabled={loadingCode}
+              className="disabled:opacity-50 inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-ember-soft to-ember-deep px-5 py-2 font-display text-sm font-bold text-white shadow-glow transition-transform hover:scale-[1.03]"
             >
               Start writing the code <ArrowIcon className="h-4 w-4" />
             </button>

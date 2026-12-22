@@ -169,8 +169,8 @@ and are budgeted at 300s; the scoring and planning routes at 90–120s. On Verce
 under the cap or expect the long build routes to be killed mid‑generation.
 
 **There is no rate limiting or authentication.** Every endpoint is an
-unauthenticated proxy to Claude, and the two build routes can each spend 16 000
-Opus output tokens per request. Do not expose a keyed deployment to the open
+unauthenticated proxy to Claude, and most routes allow up to 16 000 Opus output
+tokens per request. Do not expose a keyed deployment to the open
 internet as‑is: put it behind auth, a gateway rate limiter, or a per‑IP limit
 first. Demo mode (no `ANTHROPIC_API_KEY`) has no such exposure — it never calls
 the API.

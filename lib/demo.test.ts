@@ -103,6 +103,17 @@ describe("demoAssessment", () => {
     expect(a.refinedPrompt.length).toBeGreaterThan(40);
   });
 
+  it("keeps the student's original idea in the refined prompt after follow-up answers", () => {
+    const history: ChatMessage[] = [
+      say("An app that lets students swap used textbooks.", 0),
+      { id: "a1", role: "advisor", content: "Who exactly is this for?" },
+      say("9th-12th graders at my school; launch in 3 weeks.", 2),
+    ];
+    const a = demoAssessment(history, null, 80);
+    expect(a.refinedPrompt).toContain("Core idea: An app that lets students swap used textbooks");
+    expect(a.refinedPrompt).not.toContain("Core idea: 9th-12th graders");
+  });
+
   it("survives an empty history without throwing", () => {
     const a = demoAssessment([], null, 80);
     expect(a.overall).toBeGreaterThanOrEqual(0);
