@@ -35,6 +35,9 @@ export function WhetstoneApp({
   const [voiceOut, setVoiceOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"sharpen" | "build">("sharpen");
+  // True once the build workspace holds a working app. It lives only in that
+  // component, so unmounting it (or reloading) would silently throw it away.
+  const [hasApp, setHasApp] = useState(false);
 
   const { supported: ttsSupported, speak, cancel: cancelSpeech } = useSpeechSynthesis();
 
@@ -42,6 +45,9 @@ export function WhetstoneApp({
   const criteriaRef = useRef<CriterionSpec[] | null>(null);
   const exportedRef = useRef(false);
   const voiceRef = useRef(false);
+  // Bumped on every reset. Work started under an older number belongs to a
+  // discarded idea, so its late results must never touch the current one.
+  const sessionRef = useRef(0);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -57,6 +63,7 @@ export function WhetstoneApp({
 
   const runAdvisor = useCallback(
     async (history: ChatMessage[], closing: boolean, msgId: string) => {
+      const session = sessionRef.current;
       let acc = "";
       try {
         await streamAdvisor(history, closing, (chunk) => {
@@ -64,20 +71,24 @@ export function WhetstoneApp({
           updateMsg(msgId, acc);
         });
       } catch (err) {
+        if (session !== sessionRef.current) return;
         acc = acc || "⚠️ The advisor stumbled mid-thought. Try sending that again.";
         updateMsg(msgId, acc);
         setError(err instanceof Error ? err.message : "Advisor failed");
       } finally {
-        setAdvisorTyping(false);
+        if (session === sessionRef.current) setAdvisorTyping(false);
       }
+      if (session !== sessionRef.current) return;
       if (voiceRef.current && acc && !acc.startsWith("⚠️")) speak(acc);
     },
     [speak, updateMsg],
   );
 
   const runScore = useCallback(async (history: ChatMessage[]): Promise<Assessment | null> => {
+    const session = sessionRef.current;
     try {
       const a = await fetchScore(history, criteriaRef.current);
+      if (session !== sessionRef.current) return null;
       setAssessment(a);
       if (!criteriaRef.current && a.dynamicCriteria.length > 0) {
         criteriaRef.current = a.dynamicCriteria.map((d) => ({
@@ -88,33 +99,44 @@ export function WhetstoneApp({
       }
       return a;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Scoring failed");
+      if (session === sessionRef.current) {
+        setError(err instanceof Error ? err.message : "Scoring failed");
+      }
       return null;
     } finally {
-      setScoring(false);
+      if (session === sessionRef.current) setScoring(false);
     }
   }, []);
 
   const triggerExport = useCallback(
     async (history: ChatMessage[], result: Assessment) => {
+      const session = sessionRef.current;
       exportedRef.current = true;
       setExported(true);
       setLessonLoading(true);
 
-      void requestExport(result.refinedPrompt).then(setExportResult).catch(() => {});
+      void requestExport(result.refinedPrompt)
+        .then((r) => {
+          if (session === sessionRef.current) setExportResult(r);
+        })
+        .catch(() => {});
       void copyToClipboard(result.refinedPrompt).catch(() => {});
 
       const closeMsg: ChatMessage = { id: uid("a"), role: "advisor", content: "" };
       setMessages((prev) => [...prev, closeMsg]);
       setAdvisorTyping(true);
       await runAdvisor(history, true, closeMsg.id);
+      if (session !== sessionRef.current) return;
 
       try {
-        setLesson(await fetchLesson(history));
+        const next = await fetchLesson(history);
+        if (session === sessionRef.current) setLesson(next);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Lesson failed");
+        if (session === sessionRef.current) {
+          setError(err instanceof Error ? err.message : "Lesson failed");
+        }
       } finally {
-        setLessonLoading(false);
+        if (session === sessionRef.current) setLessonLoading(false);
       }
     },
     [runAdvisor],
@@ -124,6 +146,7 @@ export function WhetstoneApp({
     async (content: string, images: ImageAttachment[]) => {
       if (busy) return;
       setError(null);
+      const session = sessionRef.current;
 
       const userMsg: ChatMessage = {
         id: uid("u"),
@@ -143,18 +166,21 @@ export function WhetstoneApp({
         runAdvisor(nextHistory, false, advisorMsg.id),
         runScore(nextHistory),
       ]);
+      if (session !== sessionRef.current) return;
 
       if (result && result.ready && !exportedRef.current) {
         await triggerExport(nextHistory, result);
       }
-      setBusy(false);
+      if (session === sessionRef.current) setBusy(false);
     },
     [busy, runAdvisor, runScore, triggerExport],
   );
 
   const reset = useCallback(() => {
+    sessionRef.current += 1;
     cancelSpeech();
     setMode("sharpen");
+    setHasApp(false);
     setMessages([]);
     setAssessment(null);
     setLesson(null);
@@ -162,10 +188,35 @@ export function WhetstoneApp({
     setExportResult(null);
     setExported(false);
     setError(null);
+    setAdvisorTyping(false);
+    setScoring(false);
     setBusy(false);
     criteriaRef.current = null;
     exportedRef.current = false;
   }, [cancelSpeech]);
+
+  useEffect(() => {
+    if (!hasApp) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasApp]);
+
+  const confirmLeavingApp = () =>
+    !hasApp ||
+    window.confirm("Leave your app? It will be gone unless you saved it. Tap Cancel to stay, then use Save to keep a copy.");
+
+  const startOver = () => {
+    if (confirmLeavingApp()) reset();
+  };
+
+  const backToSharpen = () => {
+    if (!confirmLeavingApp()) return;
+    setHasApp(false);
+    setMode("sharpen");
+  };
+
+  const markAppBuilt = useCallback(() => setHasApp(true), []);
 
   const started = messages.length > 0;
 
@@ -173,7 +224,7 @@ export function WhetstoneApp({
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line/70 bg-base/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <button type="button" onClick={reset} className="flex items-center gap-2.5 text-left">
+          <button type="button" onClick={startOver} className="flex items-center gap-2.5 text-left">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-ember-soft to-ember-deep text-base shadow-glow">
               <SparkIcon className="h-5 w-5" />
             </span>
@@ -209,7 +260,7 @@ export function WhetstoneApp({
             {started && (
               <button
                 type="button"
-                onClick={reset}
+                onClick={startOver}
                 className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:border-ember/40 hover:text-ink"
               >
                 New idea
@@ -228,7 +279,9 @@ export function WhetstoneApp({
             projectType={assessment.projectType}
             messages={messages}
             builderName={builderName}
-            onBack={() => setMode("sharpen")}
+            onBack={backToSharpen}
+            onNewIdea={startOver}
+            onAppBuilt={markAppBuilt}
           />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">

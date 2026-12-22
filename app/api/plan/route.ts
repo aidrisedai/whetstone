@@ -7,7 +7,8 @@ import {
   getErrorMessage,
   jsonError,
   readJsonBody,
-  safeParseJson,
+  parseStructured,
+  STRUCTURED_MAX_TOKENS,
 } from "@/lib/serverUtils";
 
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ export async function POST(req: Request): Promise<Response> {
     const tune = reasoning(MODELS.coach, "medium");
     const resp = await getClient().messages.create({
       model: MODELS.coach,
-      max_tokens: 2500,
+      max_tokens: STRUCTURED_MAX_TOKENS,
       system: [{ type: "text", text: PLAN_SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [
         {
@@ -45,9 +46,7 @@ export async function POST(req: Request): Promise<Response> {
       output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA }, ...(tune.output_config ?? {}) },
     });
 
-    const textBlock = resp.content.find((b) => b.type === "text");
-    const text = textBlock && textBlock.type === "text" ? textBlock.text : "";
-    return Response.json(safeParseJson(text));
+    return Response.json(parseStructured(resp));
   } catch (err) {
     return jsonError(getErrorMessage(err), 502);
   }

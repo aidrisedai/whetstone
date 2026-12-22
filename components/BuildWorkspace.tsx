@@ -30,6 +30,7 @@ import {
   xpPerPart,
   XP_PER_CORRECT,
 } from "@/lib/profile";
+import { AppPreview } from "./AppPreview";
 import { CheckpointQuiz } from "./CheckpointQuiz";
 import { CodeLesson } from "./CodeLesson";
 import { CodeViewer } from "./CodeViewer";
@@ -54,7 +55,12 @@ interface BuildWorkspaceProps {
   projectType: string;
   messages: ChatMessage[];
   builderName: string;
+  /** Return to the sharpening view of the same idea. */
   onBack: () => void;
+  /** Discard this idea and start over at the intake screen. */
+  onNewIdea: () => void;
+  /** The student now has a working app that leaving would discard. */
+  onAppBuilt: () => void;
 }
 
 type Stage = "profile" | "planning" | "walkthrough" | "board" | "lesson" | "checkpoint" | "done";
@@ -142,7 +148,7 @@ function PlanMap({ plan, partIndex }: { plan: BuildPlan; partIndex: number }) {
 
 /* ----------------------------- main ----------------------------- */
 
-export function BuildWorkspace({ refinedPrompt, projectType, messages, builderName, onBack }: BuildWorkspaceProps) {
+export function BuildWorkspace({ refinedPrompt, projectType, messages, builderName, onBack, onNewIdea, onAppBuilt }: BuildWorkspaceProps) {
   const [stage, setStage] = useState<Stage>("planning");
   const [profile, setProfile] = useState<BuilderProfile>(defaultProfile());
   const [plan, setPlan] = useState<BuildPlan | null>(null);
@@ -227,7 +233,8 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
     setProfile(p);
     setNameField(p.name);
     setGameField(p.favoriteGame);
-    requestExport(refinedPrompt)
+    // Only the link: crossing the bar already handed the prompt to the webhook.
+    requestExport(refinedPrompt, { linkOnly: true })
       .then((r) => setBuilderUrl(r.builderUrl))
       .catch(() => {});
     if (p.name) void makePlan(p);
@@ -268,7 +275,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
   }, [plan, partIndex, profile.name, profile.favoriteGame]);
 
   const startLesson = useCallback(async () => {
-    if (!plan) return;
+    if (!plan || loadingLesson) return;
     const part = plan.parts[partIndex];
     setLoadingLesson(true);
     setError(null);
@@ -292,7 +299,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
     } finally {
       setLoadingLesson(false);
     }
-  }, [plan, partIndex, projectType, profile.favoriteGame, profile.name]);
+  }, [plan, partIndex, projectType, profile.favoriteGame, profile.name, loadingLesson]);
 
   // Lesson finished → commit code, award build XP, then go to the checkpoint quiz.
   const completeLesson = useCallback(
@@ -300,6 +307,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
       if (!plan) return;
       const part = plan.parts[partIndex];
       setCode(finalCode);
+      onAppBuilt();
       setActiveLesson(null);
 
       setCelebrate(true);
@@ -331,7 +339,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
         setQuizLoading(false);
       }
     },
-    [plan, partIndex, refinedPrompt, profile.name, profile.conceptsLearned, profile.partsBuilt, awardXp],
+    [plan, partIndex, refinedPrompt, profile.name, profile.conceptsLearned, profile.partsBuilt, awardXp, onAppBuilt],
   );
 
   // After the quiz → award bonus XP, then advance to next part or finish.
@@ -601,6 +609,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
             totalParts={plan.parts.length}
             voiceOn={voiceOn}
             onToggleVoice={() => setVoiceOn((v) => !v)}
+            loadingCode={loadingLesson}
             onReadyToCode={() => void startLesson()}
           />
           {loadingLesson && (
@@ -639,10 +648,9 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
                 <span className="font-mono text-[11px] uppercase tracking-widest text-muted">your app so far</span>
                 <span className="font-mono text-[11px] text-good">▶ live</span>
               </div>
-              <iframe
+              <AppPreview
                 title="App so far"
-                sandbox="allow-scripts"
-                srcDoc={code}
+                code={code}
                 className="h-[52vh] w-full rounded-xl border border-line bg-white"
               />
             </div>
@@ -696,7 +704,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
                   {"</>"} see the code
                 </button>
               </div>
-              <iframe title="Final app" sandbox="allow-scripts" srcDoc={code} className="h-[58vh] w-full bg-white" />
+              <AppPreview title="Final app" code={code} className="h-[58vh] w-full bg-white" />
             </div>
 
             <div className="flex flex-col gap-4">
@@ -759,7 +767,7 @@ export function BuildWorkspace({ refinedPrompt, projectType, messages, builderNa
                 )}
                 <button
                   type="button"
-                  onClick={onBack}
+                  onClick={onNewIdea}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-muted transition-colors hover:border-ember/40 hover:text-ink"
                 >
                   Build something new

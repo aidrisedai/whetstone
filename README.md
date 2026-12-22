@@ -125,8 +125,8 @@ tuned for a 10–11‑year‑old who'd rather be gaming:
   the prompt in an external builder. Finish with the single transferable lesson.
 
 The build target is deliberately a single self‑contained file (inline CSS +
-vanilla JS, **no external dependencies**): instant, safe (the iframe runs with
-`allow-scripts` only), portable, and genuinely *yours*.
+vanilla JS, **no external dependencies**): instant, safe (the iframe is sandboxed
+with no access to Whetstone's own origin), portable, and genuinely *yours*.
 
 ---
 
@@ -169,8 +169,8 @@ and are budgeted at 300s; the scoring and planning routes at 90–120s. On Verce
 under the cap or expect the long build routes to be killed mid‑generation.
 
 **There is no rate limiting or authentication.** Every endpoint is an
-unauthenticated proxy to Claude, and the two build routes can each spend 16 000
-Opus output tokens per request. Do not expose a keyed deployment to the open
+unauthenticated proxy to Claude, and most routes allow up to 16 000 Opus output
+tokens per request. Do not expose a keyed deployment to the open
 internet as‑is: put it behind auth, a gateway rate limiter, or a per‑IP limit
 first. Demo mode (no `ANTHROPIC_API_KEY`) has no such exposure — it never calls
 the API.

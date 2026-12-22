@@ -68,11 +68,15 @@ export async function fetchLesson(history: ChatMessage[]): Promise<Lesson> {
   return (await res.json()) as Lesson;
 }
 
-export async function requestExport(refinedPrompt: string): Promise<ExportResult> {
+/** Export the prompt. `linkOnly` returns the builder link without calling the webhook. */
+export async function requestExport(
+  refinedPrompt: string,
+  { linkOnly = false }: { linkOnly?: boolean } = {},
+): Promise<ExportResult> {
   const res = await fetch("/api/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refinedPrompt }),
+    body: JSON.stringify({ refinedPrompt, linkOnly }),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };

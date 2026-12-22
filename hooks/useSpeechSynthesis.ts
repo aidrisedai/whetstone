@@ -58,6 +58,8 @@ export function useSpeechSynthesis() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const synth = window.speechSynthesis;
     synth.cancel();
+    // cancel() leaves a paused synth paused, which would mute every later line.
+    synth.resume();
     const utterance = new SpeechSynthesisUtterance(text);
     if (!voiceRef.current) voiceRef.current = pickVoice(synth.getVoices());
     if (voiceRef.current) utterance.voice = voiceRef.current;
